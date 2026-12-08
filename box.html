@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="only light">
+<title>キャラ外接直方体計算機</title>
+<meta name="claude:search" content="キャラクターの身長、頭身、バストのカップ差などの体躯パラメータから、不動の姿勢（直立・腕は体側）の外接直方体（幅・奥行・高さ）を計算するツール。日本人若年女性の実測データ(AIST/HQL 2003)で係数を校正。不動の姿勢（直立・腕は体側）・素体（服・靴なし）前提、けもみみ等のパーツ、±1.00cmの揺らぎ付き。白黒のシンプルなUI。バウンディングボックス計算機。">
+<style>
+:root { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #fff; color: #000; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif; padding: 24px; display: flex; justify-content: center; }
+.app { width: 100%; max-width: 960px; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: 16px; font-weight: 700; }
+h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; margin-bottom: 8px; letter-spacing: 0.05em; }
+.panel { background: #fff; border: 1px solid #000; padding: 14px 16px; }
+.panel-header { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+p.note { font-size: 12px; line-height: 1.5; margin-top: 6px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+input, select, textarea, button { background: #fff; color: #000; border: 1px solid #000; font: inherit; font-size: 12px; }
+input[type=number], select { padding: 5px 8px; width: 100%; max-width: 260px; }
+textarea { width: 100%; padding: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; resize: vertical; }
+button { padding: 5px 12px; cursor: pointer; font-weight: 600; transition: background 0.1s, color 0.1s; }
+button:hover { background: #000; color: #fff; }
+button.btn-strong { background: #000; color: #fff; }
+button.btn-strong:hover { background: #fff; color: #000; }
+a { color: #000; text-decoration: underline; }
+table { width: 100%; border-collapse: collapse; }
+td { padding: 4px 6px; vertical-align: middle; }
+td.l { white-space: nowrap; width: 38%; font-size: 12px; font-weight: 600; }
+table.res td { border-bottom: 1px solid #ddd; padding: 8px 6px; font-size: 12px; font-weight: 600; }
+table.res td.v { text-align: right; font-size: 20px; font-variant-numeric: tabular-nums; }
+details { border: 1px solid #000; padding: 10px 14px; background: #fff; }
+details + details { margin-top: 8px; }
+summary { font-size: 12px; font-weight: 700; cursor: pointer; text-transform: uppercase; letter-spacing: 0.05em; }
+#msg { font-size: 12px; margin-left: 8px; font-weight: 700; }
+ul#hist { padding-left: 20px; font-size: 12px; line-height: 1.8; margin-top: 6px; }
+ul#hist button { margin-right: 6px; }
+label.cb { display: block; font-size: 12px; font-weight: 600; }
+td.n { font-size: 11px; color: #555; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="panel">
+    <div class="panel-header"><span>BODY SPEC TOOL</span><span>BOUNDING BOX CALCULATOR</span></div>
+    <h1>キャラ外接直方体計算機</h1>
+    <p class="note">不動の姿勢（直立・腕は体側）・素体（服・靴なし）前提で、外接直方体を数値で出します。係数は実測データ(AIST/HQL 2003)に合わせてあります。<br>初期は「かんたんモード」。身長とカップを入れるだけです。</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header"><span>MODE</span></div>
+    <label class="cb"><input type="checkbox" id="easy" checked> かんたんモード（身長とカップだけ）</label>
+    <p class="note">外すと、頭身・股関節の高さ・体格なども触れます。</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header"><span>BODY PARAMETERS</span></div>
+    <table id="pt"></table>
+  </div>
+
+  <div class="panel" id="panelFan">
+    <details style="border:none;padding:0;">
+      <summary>FANTASY PARTS（けもみみ等・チェックで加算）</summary>
+      <table id="pe" style="margin-top:10px;"></table>
+      <p class="note" style="margin-top:10px;">数値は目安（出典なし）。うさ耳なら獣耳を25cmくらいに。尻尾は後ろへの出っ張り量です。</p>
+    </details>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header"><span>OUTPUT RESULT</span></div>
+    <h2>できあがり</h2>
+    <table class="res">
+      <tr><td>幅 (X)</td><td class="v" id="oW">-</td></tr>
+      <tr><td>奥行 (Y)</td><td class="v" id="oD">-</td></tr>
+      <tr><td>高さ (Z)</td><td class="v" id="oH">-</td></tr>
+      <tr><td>体積</td><td class="v" id="oV">-</td></tr>
+      <tr><td>底面積</td><td class="v" id="oA">-</td></tr>
+      <tr><td>対角線</td><td class="v" id="oG">-</td></tr>
+      <tr><td>胸部の突出量</td><td class="v" id="oB">-</td></tr>
+    </table>
+    <p class="row" style="margin-top:10px;">
+      <label class="cb"><input type="checkbox" id="jit"> 揺らぎを加える (幅・奥行・高さにそれぞれ −1.00 〜 +1.00 cm)</label>
+      <button type="button" id="roll">揺らぎ再抽選</button>
+    </p>
+    <p class="note" id="jinfo"></p>
+    <textarea id="out" rows="2" readonly style="margin-top:10px;"></textarea>
+    <p class="row" style="margin-top:10px;">
+      <button type="button" id="copy" class="btn-strong">結果をコピー</button>
+      <button type="button" id="save">履歴に保存</button>
+      <button type="button" id="clear">全部リセット</button>
+      <span id="msg"></span>
+    </p>
+  </div>
+
+  <div class="panel" id="panelAdv">
+    <div class="panel-header"><span>ADVANCED OPTIONS</span></div>
+    <details>
+      <summary>サイズの上書き・係数</summary>
+      <table id="pt3" style="margin-top:10px;"></table>
+    </details>
+    <details>
+      <summary id="hsum">履歴 (0)</summary>
+      <ul id="hist"></ul>
+    </details>
+  </div>
+  <div class="panel">
+    <div class="panel-header"><span>REFERENCES</span><span>係数の根拠</span></div>
+    <details>
+      <summary>根拠・出典・限界</summary>
+      <p class="note" style="margin-top:10px;"><b>出典:</b></p>
+      <ol style="font-size:12px;line-height:1.7;padding-left:20px;">
+        <li>産業技術総合研究所 (AIST)・人間生活工学研究センター (HQL)「AIST/HQL人体寸法・形状データベース2003 統計量【青年女性群】」(n=48, 3Dスキャン, 平均身長157.8cm). <a href="https://www.airc.aist.go.jp/dhrt/fbodydb/2003_Statistics.pdf" target="_blank" rel="noopener noreferrer">https://www.airc.aist.go.jp/dhrt/fbodydb/2003_Statistics.pdf</a>（2026-12-08 閲覧）</li>
+        <li>PMC3711264, Table 3 "Bra cup size and breast dimensions"（乳頭−胸壁距離。A/AA 6.5cm〜DD 11.7cm。装置で支えた状態の測定のため参考のみ）. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3711264/table/T3" target="_blank" rel="noopener noreferrer">https://pmc.ncbi.nlm.nih.gov/articles/PMC3711264/table/T3</a></li>
+        <li>洪・李 (韓国語論文, 第14巻第5号): バスト−アンダー差と3次元乳房体積の相関が低い (0.17) との記述. <a href="https://koreascience.kr/article/JAKO200618317233965.pdf" target="_blank" rel="noopener noreferrer">https://koreascience.kr/article/JAKO200618317233965.pdf</a></li>
+        <li>カップ差の区分 (A=差10cm, 2.5cm刻み。JIS規格の差を掲載した下着メーカーのサイズ表). <a href="https://shopping.geocities.jp/bradelisny/lp/size_list.html" target="_blank" rel="noopener noreferrer">https://shopping.geocities.jp/bradelisny/lp/size_list.html</a></li>
+      </ol>
+      <p class="note"><b>出典1から出した係数（身長比）:</b></p>
+      <ul style="font-size:12px;line-height:1.7;padding-left:20px;">
+        <li>股関節の高さ: 転子外突高 770.8mm → 48.8%</li>
+        <li>首〜頭頂: 頚椎高 1332.3mm → 15.6%（頭身7.5＋補正2.3%）</li>
+        <li>バスト高: 1129.1mm → 71.5%</li>
+        <li>胴の厚み: UB位置厚径 184.9mm → 11.7%</li>
+        <li>胸部の突出: 胸部厚径 220.7mm − UB位置厚径 184.9mm = 35.8mm が、平均のバスト−アンダー差152.9mmに対応 → 突出 = (差 − 7cm) × 0.43（7cmは仮定）</li>
+        <li>臀部の後ろ: 殿部厚径 217.7mm の半分 → 6.9% ≒ 7%</li>
+        <li>腰幅: 殿幅 336.4mm → 21.3%</li>
+      </ul>
+      <p class="note"><b>推定・仮置き（出典未確認）:</b> 肩幅25%（腕含む）、つま先の前8%、頭の大きさ、ファンタジーパーツの数値、胸部突出と差の線形関係（差が大きい側は外挿）。</p>
+      <p class="note"><b>限界:</b> 元データは日本人若年女性48名の平均です。カップ差と乳房体積の相関は低いため（出典3）、同じ差でも突出量の個人差は大きいです。本ツールの出力は目安であり、実在の人物の計測や医療・設計の根拠には使えません。</p>
+    </details>
+  </div>
+</div>
+<script>
+(function () {
+  var root = document.documentElement;
+  var force = function () { if (root.getAttribute("data-theme") !== "light") root.setAttribute("data-theme", "light"); };
+  force();
+  new MutationObserver(force).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  var $ = function (id) { return document.getElementById(id); };
+
+  var MAIN = [["H", "身長 (cm)", 158, "裸足"], ["n", "頭身", 7.5, "6〜9くらい"], ["leg", "股関節の高さ (身長の%)", 48.8, "大転子の高さ"], ["dl", "胸囲−アンダー差 (cm)", 15, "カップ差"]];
+  var BUILD = [["1", "標準"], ["0.9", "細身"], ["1.15", "がっしり"], ["1.3", "筋肉質(大)"]];
+  var OV = [["W", "肩幅・腕含む (cm)", "", "空欄=自動"], ["HW", "腰幅 (cm)", "", "空欄=自動"]];
+  var K = [["kb", "胸部突出 (cm/差1cm)", 0.43, ""], ["d0", "突出ゼロの基準差 (cm)", 7, ""], ["kd", "胴の厚み (身長比)", 0.117, ""], ["kc", "胸の高さ (身長比)", 0.715, ""], ["kw", "肩幅 自動・腕含む (身長比)", 0.25, ""], ["kp", "腰幅 自動 (身長比)", 0.213, ""], ["kr", "頭の半径 (頭の高さ比)", 0.43, ""], ["kbut", "臀部の後ろ (身長比)", 0.07, ""], ["kf", "つま先の前 (身長比)", 0.08, ""], ["kneck", "首の長さ補正 (身長比)", 0.023, ""]];
+  var EQ = [["mimi", "獣耳", { z: 1 }, 8, "高さ"], ["tsuno", "角", { z: 1 }, 12, "高さ"], ["ahoge", "アホ毛", { z: 1 }, 6, "高さ"], ["tail", "尻尾", { yb: 1 }, 20, "後ろ"], ["wing", "翼", { x: 1, yb: 0.35 }, 40, "幅(片側)+後ろ"], ["twin", "ツインテ", { x: 1 }, 25, "幅(片側)"], ["long", "ロングヘア", { yb: 1 }, 8, "後ろ"]];
+  var NUM = MAIN.concat(OV, K), DEF = {}, SEL = ["build", "cup"];
+  NUM.forEach(function (f) { DEF[f[0]] = f[2]; });
+  EQ.forEach(function (e) { DEF["e_" + e[0]] = e[3]; });
+
+  function el(t, p) { var e = document.createElement(t); for (var k in p) e[k] = p[k]; return e; }
+  function row(tbl, label, ctl, note) { var tr = el("tr"), a = el("td", { className: "l" }), b = el("td"); if (typeof label === "string") a.textContent = label; else a.appendChild(label); b.appendChild(ctl); tr.appendChild(a); tr.appendChild(b); if (note) tr.appendChild(el("td", { className: "n", textContent: note })); tbl.appendChild(tr); }
+  function sel(id, opts) { var s = el("select", { id: id }); opts.forEach(function (o) { s.appendChild(el("option", { value: o[0], textContent: o[1] })); }); return s; }
+  function nums(list, tbl) { list.forEach(function (f) { row(tbl, f[1], el("input", { type: "number", step: "any", id: f[0], value: f[2], placeholder: f[3], autocomplete: "off" })); }); }
+
+  nums(MAIN.slice(0, 3), $("pt"));
+  row($("pt"), "体格", sel("build", BUILD));
+  nums(MAIN.slice(3), $("pt"));
+  var cups = [["", "—"]]; "ABCDEFGHIJK".split("").forEach(function (c, i) { cups.push([10 + 2.5 * i, c + " (差" + (10 + 2.5 * i) + ")"]); });
+  row($("pt"), "カップ早見", sel("cup", cups));
+  EQ.forEach(function (e) {
+    var l = el("label", { className: "cb" }); l.appendChild(el("input", { type: "checkbox", id: "c_" + e[0] })); l.appendChild(document.createTextNode(" " + e[1]));
+    row($("pe"), l, el("input", { type: "number", step: "any", id: "e_" + e[0], value: e[3] }), e[4] + " (cm)");
+  });
+  nums(OV.concat(K), $("pt3"));
+
+  function applyMode() {
+    var e = $("easy").checked;
+    ["n", "leg", "build"].forEach(function (i) { $(i).closest("tr").style.display = e ? "none" : ""; });
+    $("panelAdv").style.display = e ? "none" : "";
+  }
+  var res = "", hist = [], J = { w: 0, d: 0, z: 0 };
+  function rnd() { return Math.round((Math.random() * 2 - 1) * 100) / 100; }
+  function roll() { J = { w: rnd(), d: rnd(), z: rnd() }; }
+  function sg(x) { return (x >= 0 ? "+" : "") + x.toFixed(2); }
+
+  function calc() {
+    var g = function (id) { var x = parseFloat($(id).value); return isNaN(x) ? 0 : x; };
+    var easy = $("easy").checked, D2R = Math.PI / 180, H = g("H"), n = (easy ? 0 : g("n")) || 7.5, Lg = (easy ? 48.8 : g("leg")) / 100 * H, bm = easy ? 1 : (parseFloat($("build").value) || 1);
+    var th = 0, ph = 0, kn = 0, hump = 0, belly = 0, butt = 0, dl = g("dl");
+    var sh = H * (1 - (1 / n + g("kneck"))), N = H - sh, S = sh - Lg, hipE = Lg * Math.cos(kn);
+    var d = g("kd") * H * bm, p = Math.max(0, dl - g("d0")) * g("kb"), R = g("kr") * H / n;
+    var xs = S * Math.sin(th), zs = hipE + S * Math.cos(th), a = th + ph;
+    var ztop = zs + N * Math.cos(a), xh = xs + (N - R) * Math.sin(a);
+    var xc = (g("kc") * H - Lg) * Math.sin(th), xb = (0.6 * H - Lg) * Math.sin(th);
+    var front = Math.max(g("kf") * H, xh + R, xc + (d / 2 + p) * Math.cos(th), xb + (d / 2 + belly) * Math.cos(th));
+    if (kn > 0) front = Math.max(front, 0.5 * Lg * Math.sin(kn) + 0.04 * H);
+    var rear = Math.min(-g("kbut") * H - butt, xc - d / 2 * Math.cos(th) - hump, xs - d / 2 * Math.cos(th) - hump * 0.5, xh - R);
+    var W = Math.max((easy ? 0 : g("W")) || g("kw") * H * bm, (easy ? 0 : g("HW")) || g("kp") * H * bm);
+    var ez = 0, ex = 0, eyb = 0;
+    EQ.forEach(function (e) {
+      if (!$("c_" + e[0]).checked) return;
+      var v = g("e_" + e[0]), ax = e[2];
+      ez += v * (ax.z || 0); ex += v * (ax.x || 0); eyb += v * (ax.yb || 0);
+    });
+    W += 2 * ex;
+    var Dp = front - (rear - eyb), Z = ztop + ez;
+    if ($("jit").checked) { W += J.w; Dp += J.d; Z += J.z; $("jinfo").textContent = "揺らぎ: 幅 " + sg(J.w) + " / 奥行 " + sg(J.d) + " / 高さ " + sg(J.z) + " (cm)"; }
+    else $("jinfo").textContent = "";
+    var vol = W * Dp * Z / 1e6;
+    $("oW").textContent = W.toFixed(2) + " cm";
+    $("oD").textContent = Dp.toFixed(2) + " cm";
+    $("oH").textContent = Z.toFixed(2) + " cm";
+    $("oV").textContent = vol.toFixed(3) + " m³";
+    $("oA").textContent = (W * Dp / 1e4).toFixed(3) + " m²";
+    $("oG").textContent = Math.sqrt(W * W + Dp * Dp + Z * Z).toFixed(1) + " cm";
+    $("oB").textContent = p.toFixed(1) + " cm";
+    res = "幅 " + W.toFixed(2) + " × 奥行 " + Dp.toFixed(2) + " × 高さ " + Z.toFixed(2) + " (cm)";
+    $("out").value = res;
+  }
+  function say(t) { $("msg").textContent = t; setTimeout(function () { $("msg").textContent = ""; }, 1800); }
+  function copy(s) {
+    var fb = function () { var t = el("textarea", { value: s }); document.body.appendChild(t); t.select(); try { document.execCommand("copy"); } catch (e) {} document.body.removeChild(t); say("コピーしました"); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(function () { say("コピーしました"); }, fb); else fb();
+  }
+  var ids = NUM.map(function (f) { return f[0]; }).concat(EQ.map(function (e) { return "e_" + e[0]; }));
+  function getState() { var s = { J: { w: J.w, d: J.d, z: J.z }, jit: $("jit").checked, easy: $("easy").checked }; ids.concat(SEL).forEach(function (i) { s[i] = $(i).value; }); EQ.forEach(function (e) { s["c_" + e[0]] = $("c_" + e[0]).checked; }); return s; }
+  function setState(s) {
+    ids.forEach(function (i) { $(i).value = s[i] !== undefined ? s[i] : DEF[i]; });
+    SEL.forEach(function (i) { $(i).selectedIndex = 0; if (s[i] !== undefined) $(i).value = s[i]; });
+    EQ.forEach(function (e) { $("c_" + e[0]).checked = !!s["c_" + e[0]]; }); $("jit").checked = !!s.jit; $("easy").checked = s.easy !== undefined ? s.easy : true; J = s.J || { w: 0, d: 0, z: 0 }; applyMode();
+    calc();
+  }
+  function renderHist() {
+    var ul = $("hist"); ul.innerHTML = ""; $("hsum").textContent = "履歴 (" + hist.length + ")";
+    hist.forEach(function (h, i) {
+      var li = el("li"), b1 = el("button", { type: "button", textContent: "読込" }), b2 = el("button", { type: "button", textContent: "削除" });
+      b1.addEventListener("click", function () { setState(h.s); });
+      b2.addEventListener("click", function () { hist.splice(i, 1); renderHist(); });
+      li.appendChild(b1); li.appendChild(b2); li.appendChild(document.createTextNode("身長" + h.s.H + " / " + h.r)); ul.appendChild(li);
+    });
+  }
+  document.querySelectorAll("input,select").forEach(function (e) { e.addEventListener("input", calc); e.addEventListener("change", calc); });
+  $("easy").addEventListener("change", function () { applyMode(); calc(); });
+  $("jit").addEventListener("change", function () { if ($("jit").checked) { roll(); calc(); } });
+  $("roll").addEventListener("click", function () { roll(); $("jit").checked = true; calc(); });
+  $("cup").addEventListener("change", function () { if ($("cup").value) { $("dl").value = $("cup").value; calc(); } });
+  $("copy").addEventListener("click", function () { copy(res); });
+  $("save").addEventListener("click", function () { hist.unshift({ s: getState(), r: res }); renderHist(); say("履歴に保存しました"); });
+  $("clear").addEventListener("click", function () { J = { w: 0, d: 0, z: 0 }; setState({}); });
+  applyMode();
+  calc();
+})();
+</script>
+</body>
+</html>
