@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pondashi — SF2 Piano</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #fff;
+      color: #000;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 24px;
+      overflow-x: hidden; /* 100vw includes the scrollbar width, so stop a sideways scrollbar appearing */
+      display: flex;
+      justify-content: center;
+    }
+    .app {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .panel {
+      background: #fff;
+      border: 1px solid #000;
+      padding: 14px 16px;
+    }
+    .panel-header {
+      font-size: 12px;
+      font-weight: 700;
+      color: #000;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .header-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+    }
+    h1 {
+      font-size: 18px;
+      font-weight: 700;
+      color: #000;
+      letter-spacing: -0.01em;
+    }
+    .val-display {
+      font-size: 12px;
+      color: #000;
+      font-variant-numeric: tabular-nums;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    label {
+      font-size: 12px;
+      color: #000;
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+    .btn {
+      background: #fff;
+      color: #000;
+      border: 1px solid #000;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s;
+    }
+    .btn:hover:not(:disabled) {
+      background: #000;
+      color: #fff;
+    }
+    .btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+    select {
+      background: #fff;
+      color: #000;
+      border: 1px solid #000;
+      font: inherit;
+      font-size: 12px;
+      padding: 5px 8px;
+      min-width: 260px;
+      max-width: 100%;
+      outline: none;
+    }
+    select:focus { background: #f5f5f5; }
+    select:disabled { opacity: 0.4; }
+    input[type=range] {
+      accent-color: #000;
+      width: 180px;
+    }
+    input[type=file] {
+      font: inherit;
+      font-size: 12px;
+      max-width: 100%;
+    }
+    .back {
+      font-size: 12px;
+      color: #000;
+      text-decoration: none;
+      border: 1px solid #000;
+      padding: 5px 10px;
+      transition: background 0.12s, color 0.12s;
+    }
+    .back:hover {
+      background: #000;
+      color: #fff;
+    }
+    .drop {
+      border: 1px dashed #000;
+      padding: 18px;
+      text-align: center;
+      font-size: 12px;
+      margin-top: 12px;
+    }
+    .drop.over { background: #f5f5f5; }
+    .hint {
+      font-size: 12px;
+      line-height: 1.6;
+      margin-top: 10px;
+    }
+    .muted { opacity: 0.6; }
+    .error {
+      border: 1px solid #000;
+      background: #fff;
+      padding: 12px 16px;
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .error[hidden] { display: none; }
+
+    /* Keyboard panel: full viewport width minus a small margin, even though .app is capped at 960px. */
+    .kbd-panel {
+      width: calc(100vw - 24px);
+      margin-left: calc(50% - 50vw + 12px);
+    }
+
+    /* Keyboard: the outer box scrolls sideways when the range is wider than the screen. */
+    .keyboard {
+      position: relative;
+      height: 200px;
+      border: 1px solid #000;
+      background: #fff;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: contain;
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+    .kbd-inner {
+      position: relative;
+      height: 100%;
+    }
+    .key {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      box-sizing: border-box;
+      cursor: pointer;
+    }
+    .key.white {
+      background: #fff;
+      border-right: 1px solid #000;
+      z-index: 1;
+    }
+    .key.white:hover { background: #f0f0f0; }
+    .key.white.on { background: #000; }
+    .key.black {
+      background: #000;
+      height: 62%;
+      z-index: 2;
+    }
+    .key.black:hover { background: #333; }
+    .key.black.on { background: #777; }
+    .key-label {
+      position: absolute;
+      bottom: 6px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+    }
+    .key.white.on .key-label { color: #fff; }
+    .kbd-inner.narrow .key-label { display: none; }
+    .kbd-help {
+      font-size: 12px;
+      line-height: 1.6;
+      margin-top: 12px;
+    }
+    .kbd-controls {
+      margin-bottom: 12px;
+    }
+
+    .footer-panel {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11px;
+      color: #000;
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 600px) {
+      body { padding: 16px; }
+      .header-row { flex-direction: column; align-items: stretch; }
+      select { min-width: 0; width: 100%; }
+      input[type=range] { width: 100%; }
+      .keyboard { height: 160px; }
+      .kbd-panel {
+        width: calc(100vw - 16px);
+        margin-left: calc(50% - 50vw + 8px);
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <div class="panel">
+    <div class="panel-header">
+      <span>SoundFont Piano</span>
+      <span class="val-display" id="statusTop">LOADING</span>
+    </div>
+    <div class="header-row">
+      <div>
+        <h1>SF2 Web Piano</h1>
+      </div>
+      <a class="back" href="index.html">&larr; INDEX</a>
+    </div>
+  </div>
+
+  <div id="errorBox" class="error" hidden></div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <span>Soundfont</span>
+      <span class="val-display" id="sfName">未読み込み</span>
+    </div>
+    <div class="row">
+      <input type="file" id="sfFile" accept=".sf2">
+      <button class="btn" id="audioBtn" type="button">音を有効化</button>
+    </div>
+    <div class="drop" id="drop">.sf2 ファイルをここにドラッグ＆ドロップ</div>
+    <p class="hint muted">音源ファイルは端末の中だけで読み込まれ、どこにも送信されません。</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <span>Preset</span>
+      <span class="val-display" id="presetInfo">—</span>
+    </div>
+    <div class="row">
+      <select id="presetSelect" disabled>
+        <option>音源を読み込んでください</option>
+      </select>
+      <label for="vol">Volume</label>
+      <input type="range" id="vol" min="0" max="200" value="100">
+      <span class="val-display" id="volVal">100%</span>
+    </div>
+  </div>
+
+  <div class="panel kbd-panel">
+    <div class="panel-header">
+      <span>Keyboard</span>
+      <span class="val-display" id="octaveInfo">—</span>
+    </div>
+    <div class="row kbd-controls">
+      <button class="btn" id="octDown" type="button">Z ▼ Oct</button>
+      <button class="btn" id="octUp" type="button">X ▲ Oct</button>
+      <label for="spanSelect">Range</label>
+      <select id="spanSelect">
+        <option value="12">1 オクターブ</option>
+        <option value="24" selected>2 オクターブ</option>
+        <option value="36">3 オクターブ</option>
+        <option value="48">4 オクターブ</option>
+        <option value="60">5 オクターブ</option>
+        <option value="87">フル 88 鍵（A0〜C8）</option>
+      </select>
+    </div>
+    <div class="keyboard" id="keyboard">
+      <div class="kbd-inner" id="kbdInner"></div>
+    </div>
+    <p class="kbd-help">
+      タッチ・マウス：複数の指で同時に弾けます。指をスライドすると、音が隣の鍵へ移ります。<br>
+      PC キーボード：白鍵は A S D F G H J K L ;、黒鍵は W E T Y U O P です（基準の鍵から 17 鍵ぶん）。Z / X でオクターブを変えられます。<br>
+      MIDI キーボード：接続されていれば、そのまま弾けます。
+    </p>
+  </div>
+
+  <div class="panel footer-panel">
+    <span>ACTIVE <span id="activeCount">0</span></span>
+    <span>VOICES AT KEY <span id="voiceCount">—</span></span>
+    <span>AUDIO <span id="ctxInfo">—</span></span>
+    <span>MIDI <span id="midiInfo">—</span></span>
+  </div>
+
+</div>
+
+<script type="module">
+  // The parser is loaded from the first source that works.
+  // Expected API: parseSf2(bytes) → { samples, presets: [{ name, bank, program, voices }], info }
+  // Each voice: { keyRange, velRange, generators, rootKey, sample }
+  const PARSER_SOURCES = [
+    './js/sf2parse.js',
+    'https://cdn.jsdelivr.net/gh/AruihaYoru/-/js/sf2parse.js',
+  ];
+
+  const $ = (id) => document.getElementById(id);
+  const statusTop = $('statusTop');
+  const errorBox = $('errorBox');
+  const sfFile = $('sfFile');
+  const drop = $('drop');
+  const sfName = $('sfName');
+  const audioBtn = $('audioBtn');
+  const presetSelect = $('presetSelect');
+  const presetInfo = $('presetInfo');
+  const vol = $('vol');
+  const volVal = $('volVal');
+  const keyboard = $('keyboard');
+  const kbdInner = $('kbdInner');
+  const octaveInfo = $('octaveInfo');
+  const octDown = $('octDown');
+  const octUp = $('octUp');
+  const spanSelect = $('spanSelect');
+
+  const KEY_MIN = 21;             // A0, the lowest key on a piano
+  const KEY_MAX = 108;            // C8, the highest key on a piano
+  const WHITE_MIN_PX = 26;        // narrower white keys get too hard to hit, so the box scrolls instead
+  const DEFAULT_TC = -12000;      // timecents default: 1 ms
+  const PC_MAP = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11, k: 12, o: 13, l: 14, p: 15, ';': 16 };
+  const BLACK = new Set([1, 3, 6, 8, 10]);
+  const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const noteName = (m) => `${NOTE_NAMES[m % 12]}${Math.floor(m / 12) - 1}`;
+  const secs = (tc) => 2 ** (tc / 1200);
+
+  let parseSf2 = null;
+  let sf = null;                  // parsed SoundFont
+  let preset = null;              // selected preset
+  let audio = null;               // { ctx, master } after the first user action
+  let baseKey = 48;               // lowest visible key (C3)
+  let spanSemis = 24;             // visible range in semitones (24 = 2 octaves)
+  let whiteCount = 0;
+  let layout = [];                // [{ el, black, idx }] for the current range
+  let lastKey = null;
+
+  const bufferCache = new WeakMap();  // sample header → AudioBuffer
+  const voicesOn = new Map();         // MIDI key → [{ stop(at) }] currently sounding
+  const holders = new Map();          // MIDI key → Set of input sources holding it
+  const sourceKey = new Map();        // input source → MIDI key it holds
+  const keyEls = new Map();           // MIDI key → element
+
+  // An input source is one finger ("ptr:<id>"), one PC key ("pc:<key>"), or one MIDI note ("midi:<ch>:<note>").
+  // A key sounds while at least one source holds it, so two fingers on one key stop only when both lift.
+
+  // ---- Status and errors ----------------------------------------------------
+
+  function setStatus(text) { statusTop.textContent = text; }
+
+  function showError(message) {
+    errorBox.hidden = false;
+    errorBox.textContent = message;
+  }
+
+  function clearError() {
+    errorBox.hidden = true;
+    errorBox.textContent = '';
+  }
+
+  function updateStatus() {
+    $('activeCount').textContent = holders.size;
+    $('voiceCount').textContent = preset && lastKey !== null
+      ? voicesFor(lastKey).length
+      : '—';
+    $('ctxInfo').textContent = audio ? `${audio.ctx.state} · ${audio.ctx.sampleRate} Hz` : '—';
+  }
+
+  // ---- Loading ----------------------------------------------------------------
+
+  async function loadParser() {
+    const problems = [];
+    for (const src of PARSER_SOURCES) {
+      try {
+        const mod = await import(src);
+        if (typeof mod.parseSf2 === 'function') return mod.parseSf2;
+        problems.push(`${src}\n  parseSf2 が見つかりません（exports: ${Object.keys(mod).join(', ') || 'なし'}）`);
+      } catch (err) {
+        problems.push(`${src}\n  ${err.message}`);
+      }
+    }
+    throw new Error(`sf2parse.js を読み込めませんでした。\n${problems.join('\n')}`);
+  }
+
+  async function loadFile(file) {
+    clearError();
+    if (!parseSf2) {
+      showError('パーサが読み込めていません。');
+      return;
+    }
+    setStatus('LOADING');
+    try {
+      sf = parseSf2(await file.arrayBuffer());
+    } catch (err) {
+      sf = null;
+      preset = null;
+      setStatus('ERROR');
+      showError(`SF2 の読み込みに失敗しました。\n${err.message}`);
+      return;
+    }
+    allNotesOff();
+    sfName.textContent = sf.info?.name ? `${file.name} · ${sf.info.name}` : file.name;
+    fillPresets();
+    setStatus('READY');
+  }
+
+  function fillPresets() {
+    presetSelect.innerHTML = '';
+    if (!sf.presets.length) {
+      preset = null;
+      presetSelect.disabled = true;
+      presetInfo.textContent = '0 PRESETS';
+      showError('この音源にはプリセットがありません。');
+      return;
+    }
+    sf.presets.forEach((p, i) => {
+      const opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = `${p.bank}:${p.program}  ${p.name}${p.voices.length ? '' : '（音なし）'}`;
+      presetSelect.appendChild(opt);
+    });
+    presetSelect.disabled = false;
+    const firstPlayable = sf.presets.findIndex((p) => p.voices.length > 0);
+    selectPreset(Math.max(0, firstPlayable));
+  }
+
+  function selectPreset(index) {
+    allNotesOff();
+    preset = sf.presets[index];
+    presetSelect.value = String(index);
+    presetInfo.textContent = `${preset.voices.length} VOICES`;
+    updateStatus();
+  }
+
+  // ---- Audio ------------------------------------------------------------------
+
+  function ensureAudio() {
+    if (!audio) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new Ctx();
+      const master = ctx.createGain();
+      master.gain.value = vol.value / 100;
+      master.connect(ctx.destination);
+      audio = { ctx, master };
+    }
+    if (audio.ctx.state === 'suspended') audio.ctx.resume();
+    return audio;
+  }
+
+  // Decodes one sample to a mono AudioBuffer (cached per sample).
+  function bufferFor(sample) {
+    let buf = bufferCache.get(sample);
+    if (!buf) {
+      const n = sample.end - sample.start;
+      buf = audio.ctx.createBuffer(1, n, sample.sampleRate);
+      const channel = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) channel[i] = sf.samples[sample.start + i] / 32768;
+      bufferCache.set(sample, buf);
+    }
+    return buf;
+  }
+
+  // Starts one voice. The pitch, loop and envelope follow the SF2 generator values.
+  function startVoice(voice, key, velocity, when) {
+    const { ctx, master } = audio;
+    const g = voice.generators;
+    const sample = voice.sample;
+
+    const src = ctx.createBufferSource();
+    src.buffer = bufferFor(sample);
+
+    // Pitch: semitone distance from the root key, plus coarse, fine, and sample tuning.
+    const cents = (key - voice.rootKey) * 100
+      + (g.coarseTune ?? 0) * 100
+      + (g.fineTune ?? 0)
+      + sample.pitchCorrection;
+    src.playbackRate.value = 2 ** (cents / 1200);
+
+    // Loop: sampleModes 1 and 3 loop. Mode 3 keeps looping until release.
+    const mode = (g.sampleModes ?? 0) & 3;
+    if (mode === 1 || mode === 3) {
+      src.loop = true;
+      src.loopStart = (sample.startLoop - sample.start) / sample.sampleRate;
+      src.loopEnd = (sample.endLoop - sample.start) / sample.sampleRate;
+    }
+
+    // Level: initialAttenuation (centibels) and velocity. Sustain is also attenuation from the peak.
+    const peak = 10 ** (-(g.initialAttenuation ?? 0) / 200) * (velocity / 127) ** 2;
+    const sustain = peak * 10 ** (-(g.sustainVolEnv ?? 0) / 200);
+
+    const env = ctx.createGain();
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = Math.max(-1, Math.min(1, (g.pan ?? 0) / 500));
+    src.connect(env).connect(pan).connect(master);
+
+    const delay = secs(g.delayVolEnv ?? DEFAULT_TC);
+    const attack = secs(g.attackVolEnv ?? DEFAULT_TC);
+    const hold = secs(g.holdVolEnv ?? DEFAULT_TC);
+    const decay = secs(g.decayVolEnv ?? DEFAULT_TC);
+    const release = secs(g.releaseVolEnv ?? DEFAULT_TC);
+
+    const p = env.gain;
+    const tAttack = when + delay + attack;
+    const tHold = tAttack + hold;
+    const tDecay = tHold + decay;
+    p.setValueAtTime(0, when);
+    p.setValueAtTime(0, when + delay);
+    p.linearRampToValueAtTime(peak, tAttack);
+    p.setValueAtTime(peak, tHold);
+    p.linearRampToValueAtTime(sustain, tDecay);
+
+    src.start(when);
+
+    return {
+      stop(at) {
+        p.cancelScheduledValues(at);
+        p.setValueAtTime(p.value, at);
+        p.linearRampToValueAtTime(0, at + release);
+        src.stop(at + release + 0.02);
+      },
+    };
+  }
+
+  // Voices that cover this key and velocity. Several can match when layers overlap.
+  function voicesFor(key, velocity = 100) {
+    if (!preset) return [];
+    return preset.voices.filter((v) =>
+      key >= v.keyRange.lo && key <= v.keyRange.hi &&
+      velocity >= v.velRange.lo && velocity <= v.velRange.hi);
+  }
+
+  function startNote(key, velocity) {
+    const { ctx } = audio;
+    const when = ctx.currentTime + 0.005;
+    voicesOn.set(key, voicesFor(key, velocity).map((v) => startVoice(v, key, velocity, when)));
+  }
+
+  function stopNote(key) {
+    const list = voicesOn.get(key);
+    if (!list) return;
+    for (const voice of list) voice.stop(audio.ctx.currentTime);
+    voicesOn.delete(key);
+  }
+
+  // ---- Note input (shared by touch, mouse, PC keys and MIDI) -------------------
+
+  // Holds `key` for `source`. If the source was on another key, it lets that one go first.
+  function press(source, key, velocity = 100) {
+    if (!preset || key < 0 || key > 127) return;
+    ensureAudio();
+    if (sourceKey.has(source)) release(source);
+
+    sourceKey.set(source, key);
+    let set = holders.get(key);
+    if (!set) {
+      set = new Set();
+      holders.set(key, set);
+    }
+    set.add(source);
+    if (set.size === 1) startNote(key, velocity);
+
+    keyEls.get(key)?.classList.add('on');
+    lastKey = key;
+    updateStatus();
+  }
+
+  // Lets go of whatever `source` holds. The key stops sounding only when no source holds it.
+  function release(source) {
+    const key = sourceKey.get(source);
+    if (key === undefined) return;
+    sourceKey.delete(source);
+
+    const set = holders.get(key);
+    set?.delete(source);
+    if (!set || set.size === 0) {
+      holders.delete(key);
+      stopNote(key);
+      keyEls.get(key)?.classList.remove('on');
+    }
+    updateStatus();
+  }
+
+  function allNotesOff() {
+    sourceKey.clear();
+    holders.clear();
+    for (const key of [...voicesOn.keys()]) stopNote(key);
+    for (const el of keyEls.values()) el.classList.remove('on');
+    updateStatus();
+  }
+
+  // ---- Keyboard drawing -------------------------------------------------------
+
+  function renderKeyboard() {
+    kbdInner.innerHTML = '';
+    keyEls.clear();
+    layout = [];
+
+    const keys = [];
+    for (let m = baseKey; m <= baseKey + spanSemis; m++) keys.push(m);
+    whiteCount = keys.filter((m) => !BLACK.has(m % 12)).length;
+
+    let idx = 0;
+    for (const m of keys) {
+      const black = BLACK.has(m % 12);
+      const el = document.createElement('div');
+      el.className = black ? 'key black' : 'key white';
+      el.dataset.midi = String(m);
+      if (!black) {
+        const label = document.createElement('span');
+        label.className = 'key-label';
+        label.textContent = noteName(m);
+        el.appendChild(label);
+      }
+      kbdInner.appendChild(el);
+      keyEls.set(m, el);
+      layout.push({ el, black, idx });
+      if (!black) idx++;
+    }
+
+    layoutKeyboard();
+    octaveInfo.textContent = `${noteName(baseKey)} — ${noteName(baseKey + spanSemis)}（${spanSemis + 1} 鍵）`;
+  }
+
+  // Sizes the keys to fill the box. When there are too many keys for the box, the box scrolls.
+  function layoutKeyboard() {
+    if (!whiteCount) return;
+    const width = Math.max(keyboard.clientWidth, whiteCount * WHITE_MIN_PX);
+    kbdInner.style.width = `${width}px`;
+    const w = width / whiteCount;
+    for (const { el, black, idx } of layout) {
+      if (black) {
+        // Sits on the boundary after the last white key.
+        el.style.left = `${idx * w - w * 0.3}px`;
+        el.style.width = `${w * 0.6}px`;
+      } else {
+        el.style.left = `${idx * w}px`;
+        el.style.width = `${w}px`;
+      }
+    }
+    kbdInner.classList.toggle('narrow', w < 24);
+  }
+
+  new ResizeObserver(() => layoutKeyboard()).observe(keyboard);
+
+  function clampBase(base) {
+    return Math.max(KEY_MIN, Math.min(KEY_MAX - spanSemis, base));
+  }
+
+  function shiftOctave(delta) {
+    const next = clampBase(baseKey + delta * 12);
+    if (next === baseKey) return;
+    allNotesOff();
+    baseKey = next;
+    renderKeyboard();
+  }
+
+  // ---- Pointer input (touch and mouse) ---------------------------------------
+
+  // Key under a screen point, or null if there is none.
+  function keyUnder(x, y) {
+    const el = document.elementFromPoint(x, y)?.closest?.('.key');
+    return el && keyboard.contains(el) ? Number(el.dataset.midi) : null;
+  }
+
+  // The keyboard captures each pointer, so every finger keeps its own key.
+  keyboard.addEventListener('pointerdown', (e) => {
+    const keyEl = e.target.closest?.('.key');
+    if (!keyEl) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    keyboard.setPointerCapture(e.pointerId);
+    press(`ptr:${e.pointerId}`, Number(keyEl.dataset.midi));
+  });
+
+  // Sliding a finger onto another key moves the note to it.
+  keyboard.addEventListener('pointermove', (e) => {
+    const source = `ptr:${e.pointerId}`;
+    if (!sourceKey.has(source)) return;
+    const key = keyUnder(e.clientX, e.clientY);
+    if (key !== null && key !== sourceKey.get(source)) press(source, key);
+  });
+
+  const endPointer = (e) => release(`ptr:${e.pointerId}`);
+  keyboard.addEventListener('pointerup', endPointer);
+  keyboard.addEventListener('pointercancel', endPointer);
+  keyboard.addEventListener('lostpointercapture', endPointer);
+
+  // Long presses would open the context menu or select text, and touch would scroll the page.
+  // Stop all of that on the keyboard.
+  for (const type of ['contextmenu', 'selectstart', 'dragstart']) {
+    keyboard.addEventListener(type, (e) => e.preventDefault());
+  }
+  keyboard.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+  keyboard.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+  // Blocks the iOS pinch-zoom gesture, which would otherwise interrupt multi-finger play.
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+
+  // ---- Other input ------------------------------------------------------------
+
+  sfFile.addEventListener('change', () => {
+    if (sfFile.files[0]) loadFile(sfFile.files[0]);
+  });
+
+  drop.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    drop.classList.add('over');
+  });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    drop.classList.remove('over');
+    const file = e.dataTransfer.files[0];
+    if (file) loadFile(file);
+  });
+
+  presetSelect.addEventListener('change', () => selectPreset(Number(presetSelect.value)));
+
+  vol.addEventListener('input', () => {
+    volVal.textContent = `${vol.value}%`;
+    if (audio) audio.master.gain.value = vol.value / 100;
+  });
+
+  audioBtn.addEventListener('click', () => {
+    ensureAudio();
+    audioBtn.textContent = '音声 ON';
+    initMIDI();
+    updateStatus();
+  });
+
+  octDown.addEventListener('click', () => shiftOctave(-1));
+  octUp.addEventListener('click', () => shiftOctave(1));
+
+  spanSelect.addEventListener('change', () => {
+    spanSemis = Number(spanSelect.value);
+    allNotesOff();
+    baseKey = clampBase(baseKey);
+    renderKeyboard();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z') return shiftOctave(-1);
+    if (k === 'x') return shiftOctave(1);
+    if (!Object.hasOwn(PC_MAP, k)) return;
+    press(`pc:${k}`, baseKey + PC_MAP[k]);
+  });
+
+  window.addEventListener('keyup', (e) => release(`pc:${e.key.toLowerCase()}`));
+
+  // Releases everything when the window loses focus, so no note gets stuck.
+  window.addEventListener('blur', allNotesOff);
+
+  // ---- Web MIDI (optional) ----------------------------------------------------
+
+  let midiStarted = false;
+
+  async function initMIDI() {
+    if (midiStarted) return;
+    midiStarted = true;
+    if (!navigator.requestMIDIAccess) {
+      $('midiInfo').textContent = '非対応';
+      return;
+    }
+    try {
+      const access = await navigator.requestMIDIAccess();
+      const bind = () => {
+        for (const input of access.inputs.values()) input.onmidimessage = onMidi;
+        $('midiInfo').textContent = `${access.inputs.size} IN`;
+      };
+      bind();
+      access.onstatechange = bind;
+    } catch {
+      $('midiInfo').textContent = '許可されませんでした';
+    }
+  }
+
+  function onMidi(e) {
+    const [status, note, velocity] = e.data;
+    const command = status & 0xf0;
+    const source = `midi:${status & 0x0f}:${note}`;
+    if (command === 0x90 && velocity > 0) press(source, note, velocity);
+    else if (command === 0x80 || (command === 0x90 && velocity === 0)) release(source);
+  }
+
+  // ---- Start ------------------------------------------------------------------
+
+  renderKeyboard();
+  updateStatus();
+
+  try {
+    parseSf2 = await loadParser();
+    setStatus('NO FILE');
+  } catch (err) {
+    setStatus('ERROR');
+    showError(err.message);
+  }
+</script>
+</body>
+</html>
