@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pondashi — SF2 Piano</title>
+  <title>Web Piano — Pondashi</title>
+  <meta name="description" content="SoundFont（.sf2）の音色で弾けるブラウザ用ピアノ。PCキーボード・マウス・マルチタッチ・MIDIキーボードに対応。音源は端末内だけで処理されます。">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -43,7 +44,7 @@
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      align-items: flex-end;
+      align-items: flex-start;
       gap: 12px;
     }
     h1 {
@@ -51,6 +52,11 @@
       font-weight: 700;
       color: #000;
       letter-spacing: -0.01em;
+    }
+    .lead, .desc {
+      font-size: 12px;
+      line-height: 1.7;
+      margin-top: 8px;
     }
     .val-display {
       font-size: 12px;
@@ -63,6 +69,7 @@
       align-items: center;
       gap: 10px;
     }
+    .row + .row { margin-top: 10px; }
     label {
       font-size: 12px;
       color: #000;
@@ -81,7 +88,8 @@
       cursor: pointer;
       transition: background 0.12s, color 0.12s;
     }
-    .btn:hover:not(:disabled) {
+    .btn:hover:not(:disabled),
+    .btn.pressed {
       background: #000;
       color: #fff;
     }
@@ -104,7 +112,7 @@
     select:disabled { opacity: 0.4; }
     input[type=range] {
       accent-color: #000;
-      width: 180px;
+      width: 160px;
     }
     input[type=file] {
       font: inherit;
@@ -117,6 +125,7 @@
       text-decoration: none;
       border: 1px solid #000;
       padding: 5px 10px;
+      white-space: nowrap;
       transition: background 0.12s, color 0.12s;
     }
     .back:hover {
@@ -137,6 +146,29 @@
       margin-top: 10px;
     }
     .muted { opacity: 0.6; }
+    kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      border: 1px solid #000;
+      padding: 0 5px;
+      white-space: nowrap;
+    }
+    .shortcuts {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-top: 10px;
+    }
+    .shortcuts td {
+      border-top: 1px solid #000;
+      padding: 6px 4px;
+      vertical-align: top;
+      line-height: 1.6;
+    }
+    .shortcuts td:first-child {
+      width: 200px;
+      white-space: nowrap;
+    }
     .error {
       border: 1px solid #000;
       background: #fff;
@@ -194,7 +226,7 @@
     }
     .key.black:hover { background: #333; }
     .key.black.on { background: #777; }
-    .key-label {
+    .key-name {
       position: absolute;
       bottom: 6px;
       left: 0;
@@ -204,13 +236,24 @@
       font-variant-numeric: tabular-nums;
       pointer-events: none;
     }
-    .key.white.on .key-label { color: #fff; }
-    .kbd-inner.narrow .key-label { display: none; }
-    .kbd-help {
-      font-size: 12px;
-      line-height: 1.6;
-      margin-top: 12px;
+    .key-pc {
+      position: absolute;
+      top: 8px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      pointer-events: none;
     }
+    .key.white .key-pc,
+    .key.white .key-name { color: #000; }
+    .key.black .key-pc { color: #fff; }
+    .key.white.on .key-pc,
+    .key.white.on .key-name,
+    .key.black.on .key-pc { color: #fff; }
+    .kbd-inner.narrow .key-name { display: none; }
+    .kbd-inner.tiny .key-pc { display: none; }
     .kbd-controls {
       margin-bottom: 12px;
     }
@@ -244,12 +287,15 @@
 
   <div class="panel">
     <div class="panel-header">
-      <span>SoundFont Piano</span>
+      <span>Piano</span>
       <span class="val-display" id="statusTop">LOADING</span>
     </div>
     <div class="header-row">
       <div>
-        <h1>SF2 Web Piano</h1>
+        <h1>Web Piano</h1>
+        <p class="lead">
+          SoundFont（.sf2）の音色で弾けるブラウザ用ピアノです。PC キーボード、マウス、マルチタッチ（同時に複数の鍵）、MIDI キーボードに対応しています。
+        </p>
       </div>
       <a class="back" href="index.html">&larr; INDEX</a>
     </div>
@@ -276,12 +322,19 @@
       <span class="val-display" id="presetInfo">—</span>
     </div>
     <div class="row">
+      <button class="btn" id="presetPrev" type="button" disabled>[ ◀</button>
       <select id="presetSelect" disabled>
         <option>音源を読み込んでください</option>
       </select>
+      <button class="btn" id="presetNext" type="button" disabled>▶ ]</button>
+    </div>
+    <div class="row">
       <label for="vol">Volume</label>
       <input type="range" id="vol" min="0" max="200" value="100">
       <span class="val-display" id="volVal">100%</span>
+      <label for="velRange">Velocity</label>
+      <input type="range" id="velRange" min="1" max="127" value="100">
+      <span class="val-display" id="velVal">100</span>
     </div>
   </div>
 
@@ -302,15 +355,43 @@
         <option value="60">5 オクターブ</option>
         <option value="87">フル 88 鍵（A0〜C8）</option>
       </select>
+      <button class="btn" id="sustainBtn" type="button">Sustain（Space）</button>
+      <button class="btn" id="panicBtn" type="button">All Off（Esc）</button>
+    </div>
+    <div class="row kbd-controls">
+      <label for="baseSlider">Offset</label>
+      <button class="btn" id="semiDown" type="button">, ◀ 半音</button>
+      <input type="range" id="baseSlider" min="21" max="84" value="48">
+      <button class="btn" id="semiUp" type="button">▶ 半音 .</button>
+      <span class="val-display" id="offsetInfo">—</span>
+      <button class="btn" id="offsetReset" type="button">Reset（C3）</button>
     </div>
     <div class="keyboard" id="keyboard">
       <div class="kbd-inner" id="kbdInner"></div>
     </div>
-    <p class="kbd-help">
-      タッチ・マウス：複数の指で同時に弾けます。指をスライドすると、音が隣の鍵へ移ります。<br>
-      PC キーボード：白鍵は A S D F G H J K L ;、黒鍵は W E T Y U O P です（基準の鍵から 17 鍵ぶん）。Z / X でオクターブを変えられます。<br>
-      MIDI キーボード：接続されていれば、そのまま弾けます。
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <span>About / 操作一覧</span>
+    </div>
+    <p class="desc">
+      音色は、読み込んだ SF2 ファイルのプリセットから選びます。鍵盤は、マウス・タッチ・PC キーボード・MIDI キーボードのどれでも弾けます。
+      同じ鍵を複数の入力で押さえても、すべて離れたときに音が止まります。
+      サステインは、押している間だけ離した音を伸ばします。
     </p>
+    <table class="shortcuts">
+      <tr><td><kbd>A S D F G H J K L ;</kbd></td><td>白鍵（基準の鍵から順に、ドレミ…）</td></tr>
+      <tr><td><kbd>W E T Y U O P</kbd></td><td>黒鍵</td></tr>
+      <tr><td><kbd>Space</kbd>（押している間）</td><td>サステインペダル</td></tr>
+      <tr><td><kbd>Z</kbd> / <kbd>X</kbd></td><td>オクターブを下げる / 上げる</td></tr>
+      <tr><td><kbd>,</kbd> / <kbd>.</kbd></td><td>表示範囲を半音ずつ下げる / 上げる（オフセット）</td></tr>
+      <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td>前のプリセット / 次のプリセット</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>すべての音を止める</td></tr>
+      <tr><td>マウス・タッチ</td><td>鍵を押す。押したまま指をスライドすると、音が隣の鍵へ移ります。複数の指で同時に弾けます。</td></tr>
+      <tr><td>MIDI キーボード</td><td>接続されていれば、ベロシティ（強さ）も反映されます。</td></tr>
+    </table>
+    <p class="hint muted">PC キーの文字は、今の基準の鍵から 17 鍵ぶんに表示されます。範囲を変えると、表示も変わります。</p>
   </div>
 
   <div class="panel footer-panel">
@@ -330,6 +411,7 @@
     './js/sf2parse.js',
     'https://cdn.jsdelivr.net/gh/AruihaYoru/-/js/sf2parse.js',
   ];
+  const STORE_KEY = 'pondashi-web-piano';
 
   const $ = (id) => document.getElementById(id);
   const statusTop = $('statusTop');
@@ -339,44 +421,84 @@
   const sfName = $('sfName');
   const audioBtn = $('audioBtn');
   const presetSelect = $('presetSelect');
+  const presetPrev = $('presetPrev');
+  const presetNext = $('presetNext');
   const presetInfo = $('presetInfo');
   const vol = $('vol');
   const volVal = $('volVal');
+  const velRange = $('velRange');
+  const velVal = $('velVal');
   const keyboard = $('keyboard');
   const kbdInner = $('kbdInner');
   const octaveInfo = $('octaveInfo');
   const octDown = $('octDown');
   const octUp = $('octUp');
   const spanSelect = $('spanSelect');
+  const sustainBtn = $('sustainBtn');
+  const panicBtn = $('panicBtn');
+  const baseSlider = $('baseSlider');
+  const offsetInfo = $('offsetInfo');
+  const semiDown = $('semiDown');
+  const semiUp = $('semiUp');
+  const offsetReset = $('offsetReset');
 
   const KEY_MIN = 21;             // A0, the lowest key on a piano
   const KEY_MAX = 108;            // C8, the highest key on a piano
+  const SPAN_OPTIONS = [12, 24, 36, 48, 60, 87];
   const WHITE_MIN_PX = 26;        // narrower white keys get too hard to hit, so the box scrolls instead
   const DEFAULT_TC = -12000;      // timecents default: 1 ms
   const PC_MAP = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11, k: 12, o: 13, l: 14, p: 15, ';': 16 };
+  const PC_LETTER = Object.fromEntries(Object.entries(PC_MAP).map(([k, offset]) => [offset, k.toUpperCase()]));
   const BLACK = new Set([1, 3, 6, 8, 10]);
   const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   const noteName = (m) => `${NOTE_NAMES[m % 12]}${Math.floor(m / 12) - 1}`;
   const secs = (tc) => 2 ** (tc / 1200);
+  const DEFAULT_BASE = 48;        // C3, the starting offset
 
   let parseSf2 = null;
   let sf = null;                  // parsed SoundFont
   let preset = null;              // selected preset
+  let presetIndex = -1;
   let audio = null;               // { ctx, master } after the first user action
   let baseKey = 48;               // lowest visible key (C3)
   let spanSemis = 24;             // visible range in semitones (24 = 2 octaves)
   let whiteCount = 0;
   let layout = [];                // [{ el, black, idx }] for the current range
   let lastKey = null;
+  let pedal = false;              // sustain pedal is down
 
   const bufferCache = new WeakMap();  // sample header → AudioBuffer
   const voicesOn = new Map();         // MIDI key → [{ stop(at) }] currently sounding
   const holders = new Map();          // MIDI key → Set of input sources holding it
   const sourceKey = new Map();        // input source → MIDI key it holds
+  const sustained = new Set();        // keys released while the pedal is down (still sounding)
   const keyEls = new Map();           // MIDI key → element
 
   // An input source is one finger ("ptr:<id>"), one PC key ("pc:<key>"), or one MIDI note ("midi:<ch>:<note>").
   // A key sounds while at least one source holds it, so two fingers on one key stop only when both lift.
+
+  // ---- Settings (saved in this browser) -------------------------------------
+
+  function loadSettings() {
+    try {
+      return JSON.parse(localStorage.getItem(STORE_KEY)) ?? {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        volume: Number(vol.value),
+        velocity: Number(velRange.value),
+        span: spanSemis,
+        base: baseKey,
+      }));
+    } catch {
+      // Storage may be blocked (private mode, for example). The page works without it.
+    }
+  }
 
   // ---- Status and errors ----------------------------------------------------
 
@@ -442,8 +564,10 @@
     presetSelect.innerHTML = '';
     if (!sf.presets.length) {
       preset = null;
+      presetIndex = -1;
       presetSelect.disabled = true;
       presetInfo.textContent = '0 PRESETS';
+      updatePresetNav();
       showError('この音源にはプリセットがありません。');
       return;
     }
@@ -460,10 +584,24 @@
 
   function selectPreset(index) {
     allNotesOff();
+    presetIndex = index;
     preset = sf.presets[index];
     presetSelect.value = String(index);
     presetInfo.textContent = `${preset.voices.length} VOICES`;
+    updatePresetNav();
     updateStatus();
+  }
+
+  function stepPreset(delta) {
+    if (!sf || !sf.presets.length) return;
+    const next = Math.max(0, Math.min(sf.presets.length - 1, presetIndex + delta));
+    if (next !== presetIndex) selectPreset(next);
+  }
+
+  function updatePresetNav() {
+    const count = sf?.presets.length ?? 0;
+    presetPrev.disabled = presetIndex <= 0;
+    presetNext.disabled = presetIndex < 0 || presetIndex >= count - 1;
   }
 
   // ---- Audio ------------------------------------------------------------------
@@ -578,8 +716,12 @@
 
   // ---- Note input (shared by touch, mouse, PC keys and MIDI) -------------------
 
+  function currentVelocity() {
+    return Number(velRange.value);
+  }
+
   // Holds `key` for `source`. If the source was on another key, it lets that one go first.
-  function press(source, key, velocity = 100) {
+  function press(source, key, velocity = currentVelocity()) {
     if (!preset || key < 0 || key > 127) return;
     ensureAudio();
     if (sourceKey.has(source)) release(source);
@@ -591,14 +733,22 @@
       holders.set(key, set);
     }
     set.add(source);
-    if (set.size === 1) startNote(key, velocity);
+    if (set.size === 1) {
+      // A key still ringing under the pedal is retriggered, not left to ring on.
+      if (sustained.has(key)) {
+        stopNote(key);
+        sustained.delete(key);
+      }
+      startNote(key, velocity);
+    }
 
     keyEls.get(key)?.classList.add('on');
     lastKey = key;
     updateStatus();
   }
 
-  // Lets go of whatever `source` holds. The key stops sounding only when no source holds it.
+  // Lets go of whatever `source` holds. The key stops sounding only when no source holds it,
+  // and not even then while the sustain pedal is down.
   function release(source) {
     const key = sourceKey.get(source);
     if (key === undefined) return;
@@ -608,8 +758,20 @@
     set?.delete(source);
     if (!set || set.size === 0) {
       holders.delete(key);
-      stopNote(key);
       keyEls.get(key)?.classList.remove('on');
+      if (pedal) sustained.add(key);
+      else stopNote(key);
+    }
+    updateStatus();
+  }
+
+  function setPedal(down) {
+    if (pedal === down) return;
+    pedal = down;
+    sustainBtn.classList.toggle('pressed', down);
+    if (!down) {
+      for (const key of [...sustained]) stopNote(key);
+      sustained.clear();
     }
     updateStatus();
   }
@@ -617,6 +779,7 @@
   function allNotesOff() {
     sourceKey.clear();
     holders.clear();
+    sustained.clear();
     for (const key of [...voicesOn.keys()]) stopNote(key);
     for (const el of keyEls.values()) el.classList.remove('on');
     updateStatus();
@@ -639,12 +802,22 @@
       const el = document.createElement('div');
       el.className = black ? 'key black' : 'key white';
       el.dataset.midi = String(m);
+
       if (!black) {
-        const label = document.createElement('span');
-        label.className = 'key-label';
-        label.textContent = noteName(m);
-        el.appendChild(label);
+        const name = document.createElement('span');
+        name.className = 'key-name';
+        name.textContent = noteName(m);
+        el.appendChild(name);
       }
+      // Show the PC key that plays this note, when it is within the 17 keys PC input covers.
+      const letter = PC_LETTER[m - baseKey];
+      if (letter) {
+        const pc = document.createElement('span');
+        pc.className = 'key-pc';
+        pc.textContent = letter;
+        el.appendChild(pc);
+      }
+
       kbdInner.appendChild(el);
       keyEls.set(m, el);
       layout.push({ el, black, idx });
@@ -653,12 +826,26 @@
 
     layoutKeyboard();
     octaveInfo.textContent = `${noteName(baseKey)} — ${noteName(baseKey + spanSemis)}（${spanSemis + 1} 鍵）`;
+    syncBaseControls();
+  }
+
+  // Keeps the offset slider and its readout in step with the current range.
+  function syncBaseControls() {
+    baseSlider.min = String(KEY_MIN);
+    baseSlider.max = String(KEY_MAX - spanSemis);
+    baseSlider.value = String(baseKey);
+    const off = baseKey - DEFAULT_BASE;
+    offsetInfo.textContent = `${noteName(baseKey)}（${off >= 0 ? '+' : ''}${off} 半音）`;
+    offsetReset.disabled = baseKey === DEFAULT_BASE;
   }
 
   // Sizes the keys to fill the box. When there are too many keys for the box, the box scrolls.
   function layoutKeyboard() {
     if (!whiteCount) return;
-    const width = Math.max(keyboard.clientWidth, whiteCount * WHITE_MIN_PX);
+    // Scroll only when the keys cannot fit. Otherwise hide the scrollbar completely.
+    const fits = whiteCount * WHITE_MIN_PX <= keyboard.clientWidth;
+    keyboard.style.overflowX = fits ? 'hidden' : 'auto';
+    const width = fits ? keyboard.clientWidth : whiteCount * WHITE_MIN_PX;
     kbdInner.style.width = `${width}px`;
     const w = width / whiteCount;
     for (const { el, black, idx } of layout) {
@@ -672,6 +859,7 @@
       }
     }
     kbdInner.classList.toggle('narrow', w < 24);
+    kbdInner.classList.toggle('tiny', w < 16);
   }
 
   new ResizeObserver(() => layoutKeyboard()).observe(keyboard);
@@ -680,12 +868,22 @@
     return Math.max(KEY_MIN, Math.min(KEY_MAX - spanSemis, base));
   }
 
-  function shiftOctave(delta) {
-    const next = clampBase(baseKey + delta * 12);
-    if (next === baseKey) return;
+  // Moves the visible range to start at `next` (clamped). Every way of moving it goes through here.
+  function moveBase(next) {
+    const clamped = clampBase(next);
+    if (clamped === baseKey) return;
     allNotesOff();
-    baseKey = next;
+    baseKey = clamped;
     renderKeyboard();
+    saveSettings();
+  }
+
+  function shiftOctave(delta) {
+    moveBase(baseKey + delta * 12);
+  }
+
+  function shiftSemitones(delta) {
+    moveBase(baseKey + delta);
   }
 
   // ---- Pointer input (touch and mouse) ---------------------------------------
@@ -729,6 +927,24 @@
   // Blocks the iOS pinch-zoom gesture, which would otherwise interrupt multi-finger play.
   document.addEventListener('gesturestart', (e) => e.preventDefault());
 
+  // ---- Buttons and panels -----------------------------------------------------
+
+  // Sustain: held while the button is pressed.
+  sustainBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    sustainBtn.setPointerCapture(e.pointerId);
+    setPedal(true);
+  });
+  const pedalUp = () => setPedal(false);
+  sustainBtn.addEventListener('pointerup', pedalUp);
+  sustainBtn.addEventListener('pointercancel', pedalUp);
+  sustainBtn.addEventListener('lostpointercapture', pedalUp);
+
+  panicBtn.addEventListener('click', () => {
+    allNotesOff();
+    setPedal(false);
+  });
+
   // ---- Other input ------------------------------------------------------------
 
   sfFile.addEventListener('change', () => {
@@ -748,11 +964,19 @@
   });
 
   presetSelect.addEventListener('change', () => selectPreset(Number(presetSelect.value)));
+  presetPrev.addEventListener('click', () => stepPreset(-1));
+  presetNext.addEventListener('click', () => stepPreset(1));
 
   vol.addEventListener('input', () => {
     volVal.textContent = `${vol.value}%`;
     if (audio) audio.master.gain.value = vol.value / 100;
   });
+  vol.addEventListener('change', saveSettings);
+
+  velRange.addEventListener('input', () => {
+    velVal.textContent = velRange.value;
+  });
+  velRange.addEventListener('change', saveSettings);
 
   audioBtn.addEventListener('click', () => {
     ensureAudio();
@@ -764,27 +988,59 @@
   octDown.addEventListener('click', () => shiftOctave(-1));
   octUp.addEventListener('click', () => shiftOctave(1));
 
+  baseSlider.addEventListener('input', () => moveBase(Number(baseSlider.value)));
+  semiDown.addEventListener('click', () => shiftSemitones(-1));
+  semiUp.addEventListener('click', () => shiftSemitones(1));
+  offsetReset.addEventListener('click', () => moveBase(DEFAULT_BASE));
+
   spanSelect.addEventListener('change', () => {
     spanSemis = Number(spanSelect.value);
     allNotesOff();
     baseKey = clampBase(baseKey);
     renderKeyboard();
+    saveSettings();
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    if (e.code === 'Space') {
+      e.preventDefault(); // stops the page from scrolling
+      if (!e.repeat) setPedal(true);
+      return;
+    }
+    if (e.key === 'Escape') {
+      allNotesOff();
+      setPedal(false);
+      return;
+    }
+    if (e.repeat) return;
+
     const k = e.key.toLowerCase();
     if (k === 'z') return shiftOctave(-1);
     if (k === 'x') return shiftOctave(1);
+    if (k === '[') return stepPreset(-1);
+    if (k === ']') return stepPreset(1);
+    if (k === ',') return shiftSemitones(-1);
+    if (k === '.') return shiftSemitones(1);
     if (!Object.hasOwn(PC_MAP, k)) return;
     press(`pc:${k}`, baseKey + PC_MAP[k]);
   });
 
-  window.addEventListener('keyup', (e) => release(`pc:${e.key.toLowerCase()}`));
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') {
+      setPedal(false);
+      return;
+    }
+    release(`pc:${e.key.toLowerCase()}`);
+  });
 
   // Releases everything when the window loses focus, so no note gets stuck.
-  window.addEventListener('blur', allNotesOff);
+  window.addEventListener('blur', () => {
+    allNotesOff();
+    setPedal(false);
+  });
 
   // ---- Web MIDI (optional) ----------------------------------------------------
 
@@ -819,6 +1075,19 @@
   }
 
   // ---- Start ------------------------------------------------------------------
+
+  // Restore the last settings, if there are any.
+  const saved = loadSettings();
+  if (typeof saved.volume === 'number') vol.value = String(saved.volume);
+  if (typeof saved.velocity === 'number') velRange.value = String(saved.velocity);
+  if (SPAN_OPTIONS.includes(saved.span)) {
+    spanSemis = saved.span;
+    spanSelect.value = String(saved.span);
+  }
+  if (typeof saved.base === 'number') baseKey = saved.base;
+  baseKey = clampBase(baseKey);
+  volVal.textContent = `${vol.value}%`;
+  velVal.textContent = velRange.value;
 
   renderKeyboard();
   updateStatus();
